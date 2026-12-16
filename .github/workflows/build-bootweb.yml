@@ -52,4 +52,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bootweb-f7005-ubi
-          path: bootweb/out/bootweb-f7005-ubi.img
+          path: out/bootweb-f7005-ubi.img
