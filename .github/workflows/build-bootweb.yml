@@ -1,1 +1,55 @@
 
+name: Build bootweb
+
+on:
+  workflow_dispatch:        # 手动触发：进 Actions 页点 "Run workflow"
+    inputs:
+      f7005_base:
+        description: 'U-Boot 头区 SHA256（N19 或 N22，不确定就留默认）'
+        required: false
+        default: 'becab8d8baae720bfd80600863f9272bf2431632aa5245935bc27df861539ae0'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Zig 0.14.1
+        run: |
+          curl -fsSL \
+            "https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz" \
+            | tar xJ -C /tmp
+          echo "/tmp/zig-x86_64-linux-0.14.1" >> "$GITHUB_PATH"
+
+      - name: Download lwIP 2.2.0 (BSD stack)
+        run: |
+          git clone --depth 1 --branch STABLE-2_2_0_RELEASE \
+            https://github.com/lwip-tcpip/lwip.git /tmp/lwip
+
+      - name: Build bootweb bin + img
+        working-directory: bootweb
+        run: |
+          python3 tools/build.py --vendor-ram --vendor-write \
+            --f7005-base "${{ inputs.f7005_base }}" \
+            --zig "$(command -v zig)" \
+            --lwip-dir /tmp/lwip/src
+          python3 tools/mk_f7005_img.py
+
+      - name: Verify (size + strings check)
+        working-directory: bootweb
+        run: |
+          echo "size: $(stat -c%s out/bootweb-f7005-ubi.img) bytes (expect 129632)"
+          strings out/bootweb-f7005-ubi.img | grep -E "marked bad|insufficient good" \
+            && echo "OK bad-block fix present" || echo "WARN fix string not found"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootweb-f7005-ubi
+          path: bootweb/out/bootweb-f7005-ubi.img
